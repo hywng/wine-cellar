@@ -117,6 +117,13 @@ input[type=file]{display:none}
       <button id="btn-read" hidden>AI로 라벨 다시 읽기</button>
       <p class="status" id="status" role="status"></p>
       <p class="hint">사진을 고르면 AI가 라벨을 읽어 아래 칸을 채웁니다. 틀린 곳은 직접 고쳐 주세요. 사진 없이 직접 적어도 됩니다.</p>
+      <label for="ai-q">또는 이름을 적어서 찾기</label>
+      <div class="row">
+        <input id="ai-q" type="search" placeholder="예: 샤또 몽페라 2019" enterkeyhint="search" autocomplete="off">
+        <button id="btn-ai-q" style="flex:none">AI로 찾기</button>
+      </div>
+      <p class="status" id="status-q" role="status"></p>
+      <p class="hint">아는 만큼 적어 주세요(생산자, 빈티지를 같이 적으면 더 정확합니다). AI가 인터넷에서 찾아 와인 정보와 시세·평점을 함께 채웁니다.</p>
     </div>
 
     <div class="card">
@@ -364,7 +371,7 @@ function openForm(w){
   $('form-title').textContent = w ? '와인 수정' : '와인 추가';
   $('photo').hidden = !form.photo; if (form.photo) $('photo').src = form.photo;
   $('btn-read').hidden = true;
-  setStatus('status'); setStatus('status-market');
+  setStatus('status'); setStatus('status-market'); setStatus('status-q'); $('ai-q').value = '';
   renderSources($('form-sources'), form.sources);
   show('form');
 }
@@ -487,6 +494,73 @@ function parseJsonLoose(text){
   const raw = m ? m[1] : text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
   return JSON.parse(raw);
 }
+// 웹 검색을 켠 채로 AI에 묻고, 마지막 답의 JSON과 출처 목록을 돌려준다
+async function webAsk(messages){
+  const sources = new Map();
+  let data;
+  for (let i = 0; i < 4; i++){
+    data = await callClaude({
+      output_config: {effort:'medium'},
+      tools: [{type:'web_search_20260318', name:'web_search', max_uses:5,
+               user_location:{type:'approximate', country:'KR', timezone:'Asia/Seoul'}}],
+      messages,
+    });
+    collectSources(data.content, sources);
+    if (data.stop_reason !== 'pause_turn') break;
+    messages.push({role:'assistant', content: data.content});   // 잠시 멈춘 검색을 이어서 진행
+  }
+  try{ return {info: parseJsonLoose(textOf(data)), sources}; }
+  catch(e){ throw new Error('AI의 답을 읽지 못했습니다. 한 번 더 눌러 주세요.'); }
+}
+function applySources(sources){
+  const list = [...sources.values()].sort((a,b) => (b.cited?1:0) - (a.cited?1:0)).slice(0, 6).map(({url,title}) => ({url,title}));
+  form.sources = list;
+  renderSources($('form-sources'), list);
+  return list;
+}
+// 이름을 글자로 적어서 찾기: 와인 정보와 시세·평점을 한 번에 채운다
+async function searchByText(){
+  const q = $('ai-q').value.trim();
+  if (!q){ setStatus('status-q', '찾을 와인 이름을 적어 주세요.', true); return; }
+  setStatus('status-q', 'AI가 인터넷에서 찾는 중… (30초~1분)');
+  $('btn-ai-q').disabled = true;
+  try{
+    const {info, sources} = await webAsk([{role:'user', content:
+`사용자가 적은 말로 와인을 찾아, 그 와인의 정보와 시세·평점·마시기 좋은 시기를 웹에서 확인해 주세요.
+사용자가 적은 말: ${q}
+
+규칙:
+- 검색 결과에 근거한 값만 적고, 못 찾은 항목은 빈 문자열 또는 null로 둡니다. 추측하지 않습니다.
+- 어떤 와인인지 찾지 못하면 name을 빈 문자열로 둡니다.
+- 맞을 수 있는 와인이 여럿이면 가장 가능성이 높은 하나를 고르고, 다른 후보를 unsure에 적습니다.
+- vintage는 사용자가 연도를 적은 경우에만 채웁니다. 적지 않았으면 빈 문자열로 두고, 가격은 최근 빈티지 기준임을 price_note에 밝힙니다.
+- 가격은 750ml 1병의 한국 소매가(원)를 우선합니다. 한국 가격이 없으면 해외 평균가를 원화로 어림해 넣고 price_note에 "해외가 환산"이라고 밝힙니다.
+- 마지막에 아래 모양의 JSON 코드 블록 하나만 답합니다.
+
+\`\`\`json
+{"name": "와인 이름(원어 그대로)", "producer": "생산자", "vintage": "네 자리 연도 또는 NV 또는 빈 문자열",
+ "type": "${TYPES.join(' | ')} 중 하나", "country": "한국어 나라 이름", "region": "지역(원어 그대로)",
+ "grapes": "품종", "alcohol": "예: 13.5%",
+ "price_krw_low": 숫자 또는 null, "price_krw_high": 숫자 또는 null, "price_note": "가격의 근거와 주의점 한두 문장(한국어)",
+ "ratings": "예: Vivino 4.2 / Wine Spectator 92 (없으면 빈 문자열)",
+ "drink_from": 연도 숫자 또는 null, "drink_to": 연도 숫자 또는 null,
+ "summary": "맛과 스타일 한두 문장(한국어)", "unsure": "확실하지 않은 점이나 다른 후보(한국어, 없으면 빈 문자열)"}
+\`\`\``}]);
+    if (!info.name){ setStatus('status-q', '그런 와인을 찾지 못했습니다. 생산자나 지역을 더 적어서 다시 찾아 보세요.', true); return; }
+    fillForm({
+      name: info.name, producer: info.producer, vintage: info.vintage, type: info.type,
+      country: info.country, region: info.region, grapes: info.grapes, alcohol: info.alcohol,
+      marketLow: info.price_krw_low, marketHigh: info.price_krw_high, ratings: info.ratings,
+      drinkFrom: info.drink_from, drinkTo: info.drink_to,
+      marketNote: [info.price_note, info.summary].filter(Boolean).join(' '),
+    });
+    const list = applySources(sources);
+    setStatus('status-q', '찾아서 아래 칸을 채웠습니다. 맞는 와인인지 확인해 주세요.'
+      + (info.unsure ? ' 확실하지 않은 점: ' + info.unsure : '')
+      + (list.length ? '' : ' 출처가 없어 값이 틀릴 수 있습니다.'));
+  }catch(e){ setStatus('status-q', e.message, true); }
+  finally{ $('btn-ai-q').disabled = false; }
+}
 async function findMarket(){
   const w = readForm();
   if (!w.name){ setStatus('status-market', '와인 이름을 먼저 적어 주세요.', true); return; }
@@ -510,30 +584,13 @@ async function findMarket(){
  "drink_from": 연도 숫자 또는 null, "drink_to": 연도 숫자 또는 null,
  "summary": "맛과 스타일 한두 문장"}
 \`\`\``}];
-    const sources = new Map();
-    let data;
-    for (let i = 0; i < 4; i++){
-      data = await callClaude({
-        output_config: {effort:'medium'},
-        tools: [{type:'web_search_20260318', name:'web_search', max_uses:5,
-                 user_location:{type:'approximate', country:'KR', timezone:'Asia/Seoul'}}],
-        messages,
-      });
-      collectSources(data.content, sources);
-      if (data.stop_reason !== 'pause_turn') break;
-      messages.push({role:'assistant', content: data.content});   // 잠시 멈춘 검색을 이어서 진행
-    }
-    let info;
-    try{ info = parseJsonLoose(textOf(data)); }
-    catch(e){ throw new Error('AI의 답을 읽지 못했습니다. 한 번 더 눌러 주세요.'); }
+    const {info, sources} = await webAsk(messages);
     fillForm({
       marketLow: info.price_krw_low, marketHigh: info.price_krw_high, ratings: info.ratings,
       drinkFrom: info.drink_from, drinkTo: info.drink_to,
       marketNote: [info.price_note, info.summary].filter(Boolean).join(' '),
     });
-    const list = [...sources.values()].sort((a,b) => (b.cited?1:0) - (a.cited?1:0)).slice(0, 6).map(({url,title}) => ({url,title}));
-    form.sources = list;
-    renderSources($('form-sources'), list);
+    const list = applySources(sources);
     setStatus('status-market', list.length ? '찾았습니다. 아래 출처를 눌러 맞는지 확인한 뒤 저장해 주세요.' : '답은 받았지만 출처가 없습니다. 값이 틀릴 수 있으니 주의해 주세요.', !list.length);
   }catch(e){ setStatus('status-market', e.message, true); }
   finally{ $('btn-market').disabled = false; }
@@ -669,6 +726,8 @@ function wire(){
   for (const id of ['file-camera','file-album']) $(id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; onPhoto(f); };
   $('btn-read').onclick = readLabel;
   $('btn-market').onclick = findMarket;
+  $('btn-ai-q').onclick = searchByText;
+  $('ai-q').onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); searchByText(); } };
   $('btn-save').onclick = saveForm;
   $('btn-cancel').onclick = () => form?.id ? openDetail(form.id) : show('list');
   $('btn-key-save').onclick = () => { const v = $('key').value.trim(); if (v) localStorage.setItem('wc.key', v); renderSettings(); };
