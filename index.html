@@ -44,7 +44,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
 .chip{min-height:38px;border-radius:999px;padding:0 14px;font-size:14px}
 .chip[aria-pressed="true"]{background:var(--wine);color:var(--wine-ink);border-color:var(--wine)}
 .wine{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:10px;margin:10px 0;border-radius:16px;min-height:84px}
-.wine .thumb{width:56px;height:72px;border-radius:8px;background:var(--soft) center/cover no-repeat;flex:none}
+.thumb{width:56px;height:72px;border-radius:8px;background:var(--soft) center/cover no-repeat;flex:none}
 .wine .body{flex:1;min-width:0}
 .wine .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
 .wine .sub{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
@@ -124,6 +124,7 @@ input[type=file]{display:none}
       </div>
       <p class="status" id="status-q" role="status"></p>
       <p class="hint">아는 만큼 적어 주세요(생산자, 빈티지를 같이 적으면 더 정확합니다). AI가 인터넷에서 찾아 와인 정보와 시세·평점을 함께 채웁니다.</p>
+      <button id="btn-batch" style="width:100%;margin-top:12px">여러 병을 한꺼번에 추가하기</button>
     </div>
 
     <div class="card">
@@ -149,6 +150,27 @@ input[type=file]{display:none}
       <button id="btn-cancel">취소</button>
       <button class="primary" id="btn-save">저장</button>
     </div>
+  </section>
+
+  <!-- 여러 병 한꺼번에 -->
+  <section class="view" id="view-batch">
+    <div class="card">
+      <h2>여러 병 한꺼번에 추가</h2>
+      <div class="actions">
+        <button class="primary" id="b-camera">사진 찍기</button>
+        <button id="b-album">앨범에서 여러 장</button>
+      </div>
+      <input type="file" id="b-file-camera" accept="image/*" capture="environment">
+      <input type="file" id="b-file-album" accept="image/*" multiple>
+      <p class="status" id="b-status" role="status"></p>
+      <p class="hint">한 사진에 여러 병을 찍어도 되고, 사진 여러 장을 골라도 됩니다. 같은 와인은 한 줄로 묶어 병 수를 더합니다. 라벨이 정면으로 보이게, 한 사진에 서너 병까지가 잘 읽힙니다. 같은 병을 두 번 찍으면 두 병으로 세니 주의해 주세요.</p>
+    </div>
+    <div id="b-list"></div>
+    <div class="actions">
+      <button id="b-cancel">취소</button>
+      <button class="primary" id="b-save" disabled>모두 저장</button>
+    </div>
+    <p class="hint">시세·평점은 저장한 뒤 와인을 열어 "수정"에서 하나씩 찾을 수 있습니다.</p>
   </section>
 
   <!-- 상세 -->
@@ -370,7 +392,7 @@ function openForm(w){
   if (w) fillForm(w); else { $('f-qty').value = 1; $('f-buyDate').value = today(); }
   $('form-title').textContent = w ? '와인 수정' : '와인 추가';
   $('photo').hidden = !form.photo; if (form.photo) $('photo').src = form.photo;
-  $('btn-read').hidden = true;
+  $('btn-read').hidden = true; $('btn-batch').hidden = !!w;
   setStatus('status'); setStatus('status-market'); setStatus('status-q'); $('ai-q').value = '';
   renderSources($('form-sources'), form.sources);
   show('form');
@@ -596,6 +618,112 @@ async function findMarket(){
   finally{ $('btn-market').disabled = false; }
 }
 
+/* ───────── 여러 병 한꺼번에 ───────── */
+const WINE_KEYS = ['name','producer','vintage','type','country','region','grapes','alcohol'];
+const BATCH_SCHEMA = {type:'object', additionalProperties:false, required:['wines','unsure'], properties:{
+  wines:{type:'array', items:{type:'object', additionalProperties:false, required:[...WINE_KEYS, 'count'],
+    properties:{...Object.fromEntries(WINE_KEYS.map(k => [k, LABEL_SCHEMA.properties[k]])),
+      count:{type:'integer', description:'사진에 보이는 이 와인의 병 수'}}}},
+  unsure:{type:'string', description:'라벨을 읽지 못한 병이나 확실하지 않은 점을 한국어 한 문장으로. 없으면 빈 문자열'},
+}};
+let batch = null;   // {items, total, done, notes, errors}
+const newId = () => 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+// 같은 와인인지 가리는 열쇠: 생산자·이름·빈티지에서 띄어쓰기·기호·악센트를 뺀 것
+const wineKey = w => [w.producer, w.name, w.vintage].map(s => String(s ?? '').normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9가-힣]/g, '')).join('|');
+const batchBusy = () => batch.done < batch.total;
+
+function openBatch(){
+  batch = {items:[], total:0, done:0, notes:[], errors:[]};
+  setStatus('b-status'); renderBatch(); show('batch');
+}
+function batchStatus(){
+  if (batchBusy()){ setStatus('b-status', `사진 ${batch.total}장 중 ${batch.done}장 읽음… 잠시 기다려 주세요.`); return; }
+  const bottles = batch.items.reduce((a,i) => a + (Number(i.qty)||0), 0);
+  const errs = [...new Set(batch.errors)];
+  let msg = batch.items.length ? `${batch.items.length}종 ${bottles}병을 찾았습니다. 이름과 병 수를 확인한 뒤 "모두 저장"을 눌러 주세요.`
+    : (batch.total ? '와인을 찾지 못했습니다. 라벨이 잘 보이게 다시 찍어 주세요.' : '');
+  if (batch.notes.length) msg += ' 확실하지 않은 점: ' + batch.notes.join(' ');
+  if (errs.length) msg += ` 읽지 못한 사진 ${batch.errors.length}장: ` + errs.join(' ');
+  setStatus('b-status', msg, !batch.items.length || errs.length > 0);
+}
+function renderBatch(){
+  $('b-save').disabled = batchBusy() || !batch.items.length;
+  $('b-list').innerHTML = batch.items.map((it, i) => {
+    const ex = wines.find(w => wineKey(w) === wineKey(it));
+    return `<div class="card" data-i="${i}">
+      <div class="row" style="align-items:center">
+        <span class="thumb" style="flex:none${safePhoto(it.photo) ? `;background-image:url('${safePhoto(it.photo)}')` : ''}"></span>
+        <div><label for="b-name-${i}">와인 이름</label><input id="b-name-${i}" data-f="name" value="${esc(it.name)}" autocomplete="off">
+          <p class="hint">${esc([it.producer, it.region || it.country, it.type].filter(Boolean).join(' · '))}</p></div>
+      </div>
+      <div class="row">
+        <div><label for="b-vin-${i}">빈티지</label><input id="b-vin-${i}" data-f="vintage" value="${esc(it.vintage)}" autocomplete="off"></div>
+        <div><label for="b-qty-${i}">병 수</label><input id="b-qty-${i}" data-f="qty" inputmode="numeric" value="${esc(it.qty)}"></div>
+        <button class="danger" data-del style="flex:none">빼기</button>
+      </div>
+      ${ex ? `<span class="tag early">이미 목록에 있음 · 지금 ${Number(ex.qty)||0}병에 더해집니다</span>` : ''}
+    </div>`;
+  }).join('');
+}
+async function batchOne(file, b){
+  const img = await loadImage(file);
+  const photo = shrink(img, 480, 0.72);
+  const data = await callClaude({
+    system: '사진에 보이는 와인 병을 모두 찾아 라벨을 읽는다. 같은 와인(생산자·이름·빈티지가 같음)이 여러 병이면 한 항목으로 묶고 count에 병 수를 적는다. 라벨에서 보이는 것만 적고, 보이지 않는 것은 빈 문자열로 둔다. 지어내지 않는다. 라벨을 읽을 수 없는 병은 목록에 넣지 말고 unsure에 알린다.',
+    output_config: {effort:'medium', format:{type:'json_schema', schema: BATCH_SCHEMA}},
+    messages: [{role:'user', content:[
+      {type:'image', source:{type:'base64', media_type:'image/jpeg', data: shrink(img, 1568, 0.85).split(',')[1]}},
+      {type:'text', text:'이 사진의 와인을 모두 읽어 주세요.'},
+    ]}],
+  });
+  let out;
+  try{ out = JSON.parse(textOf(data)); }catch(e){ throw new Error('AI의 답을 읽지 못했습니다.'); }
+  if (out.unsure) b.notes.push(out.unsure);
+  for (const w of Array.isArray(out.wines) ? out.wines : []){
+    if (!w.name && !w.producer) continue;
+    const n = Math.max(1, Math.round(Number(w.count) || 1));
+    const hit = b.items.find(i => wineKey(i) === wineKey(w));
+    if (hit) hit.qty = (Number(hit.qty)||0) + n;
+    else b.items.push({...Object.fromEntries(WINE_KEYS.map(k => [k, String(w[k] ?? '')])),
+      type: TYPES.includes(w.type) ? w.type : '', qty: n, photo});
+  }
+}
+async function batchAdd(files){
+  if (!files.length) return;
+  if (!getKey()){ setStatus('b-status', 'AI 열쇠가 없습니다. 설정에서 먼저 넣어 주세요.', true); return; }
+  const mine = batch, queue = [...files];
+  batch.total += files.length; batchStatus(); renderBatch();
+  const worker = async () => {
+    while (queue.length){
+      const f = queue.shift();
+      try{ await batchOne(f, mine); }catch(e){ mine.errors.push(e.message); }
+      mine.done++;
+      if (batch === mine){ batchStatus(); renderBatch(); }
+    }
+  };
+  await Promise.all([worker(), worker()]);   // 두 장씩 동시에
+}
+async function batchSave(){
+  if (batchBusy()) return;
+  const bad = batch.items.find(it => !String(it.name).trim() || !(Math.round(numOrNull(it.qty) ?? 0) >= 1));
+  if (bad){ setStatus('b-status', '이름이 비었거나 병 수가 1보다 작은 줄이 있습니다. 고치거나 "빼기"를 눌러 주세요.', true); window.scrollTo(0,0); return; }
+  let n = 0;
+  for (const it of batch.items){
+    const q = Math.round(numOrNull(it.qty));
+    const ex = wines.find(w => wineKey(w) === wineKey(it));
+    if (ex){ ex.qty = (Number(ex.qty)||0) + q; ex.updatedAt = Date.now(); await store.put(ex); }
+    else {
+      const w = {id: newId(), createdAt: Date.now() + n++, history: [], sources: [],
+        ...Object.fromEntries(WINE_KEYS.map(k => [k, String(it[k] ?? '').trim()])),
+        qty: q, buyDate: today(), photo: safePhoto(it.photo), updatedAt: Date.now()};
+      await store.put(w); wines.push(w);
+    }
+  }
+  wines = await store.all(); batch = null;
+  renderList(); show('list');
+}
+
 /* ───────── 저장·상세 ───────── */
 async function saveForm(){
   const v = readForm();
@@ -726,6 +854,15 @@ function wire(){
   for (const id of ['file-camera','file-album']) $(id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; onPhoto(f); };
   $('btn-read').onclick = readLabel;
   $('btn-market').onclick = findMarket;
+  $('btn-batch').onclick = openBatch;
+  $('b-camera').onclick = () => $('b-file-camera').click();
+  $('b-album').onclick = () => $('b-file-album').click();
+  for (const id of ['b-file-camera','b-file-album']) $(id).onchange = e => { const fs = [...e.target.files]; e.target.value = ''; batchAdd(fs); };
+  $('b-list').oninput = e => { const c = e.target.closest('[data-i]'), f = e.target.dataset.f; if (c && f) batch.items[c.dataset.i][f] = e.target.value; };
+  $('b-list').onchange = () => { if (!batchBusy()){ renderBatch(); batchStatus(); } };
+  $('b-list').onclick = e => { if (!e.target.closest('[data-del]')) return; batch.items.splice(e.target.closest('[data-i]').dataset.i, 1); renderBatch(); batchStatus(); };
+  $('b-save').onclick = batchSave;
+  $('b-cancel').onclick = async () => { if (!batch.items.length || await ask('읽은 내용을 버릴까요?', '아직 저장하지 않은 와인이 사라집니다.', '버리기')){ batch = null; show('list'); } };
   $('btn-ai-q').onclick = searchByText;
   $('ai-q').onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); searchByText(); } };
   $('btn-save').onclick = saveForm;
