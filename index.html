@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#7b1e3a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="내 셀러">
+<title>내 와인셀러</title>
+<style>
+:root{
+  --bg:#f8f4f0; --card:#ffffff; --ink:#2a1f22; --muted:#7a6c70; --line:#e6ddd7;
+  --wine:#7b1e3a; --wine-ink:#ffffff; --soft:#f3e7ea; --ok:#2f6b4a; --warn:#9a5b12; --late:#8a2a2a;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#181214; --card:#231a1d; --ink:#f1e8ea; --muted:#a8999d; --line:#3a2c30;
+    --wine:#c2546f; --wine-ink:#1a0d11; --soft:#33222a; --ok:#7fc79f; --warn:#e0a85c; --late:#e08a8a; }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:var(--bg);color:var(--ink);
+  font-size:16px;line-height:1.5;padding-bottom:calc(76px + env(safe-area-inset-bottom));-webkit-text-size-adjust:100%}
+header.top{padding:18px 16px 8px;max-width:640px;margin:0 auto}
+header.top h1{margin:0;font-size:22px;letter-spacing:-.02em}
+header.top p{margin:2px 0 0;color:var(--muted);font-size:14px}
+main{padding:0 16px;max-width:640px;margin:0 auto}
+.view{display:none}.view.on{display:block}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:12px;min-height:46px;padding:0 16px}
+button.primary{background:var(--wine);color:var(--wine-ink);border-color:var(--wine);font-weight:600}
+button.ghost{background:transparent}
+button.danger{color:var(--late)}
+button:disabled{opacity:.5}
+input,select,textarea{width:100%;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:11px 12px;min-height:46px}
+textarea{min-height:88px;resize:vertical}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+.row{display:flex;gap:10px;align-items:flex-end}.row>*{flex:1;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+.card h2{margin:0 0 4px;font-size:16px}
+.hint{font-size:13px;color:var(--muted);margin:6px 0 0}
+.filters{display:grid;gap:8px;margin:8px 0 4px}
+.toggles{display:flex;gap:8px;flex-wrap:wrap}
+.chip{min-height:38px;border-radius:999px;padding:0 14px;font-size:14px}
+.chip[aria-pressed="true"]{background:var(--wine);color:var(--wine-ink);border-color:var(--wine)}
+.wine{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:10px;margin:10px 0;border-radius:16px;min-height:84px}
+.wine .thumb{width:56px;height:72px;border-radius:8px;background:var(--soft) center/cover no-repeat;flex:none}
+.wine .body{flex:1;min-width:0}
+.wine .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.wine .sub{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.qty{flex:none;font-weight:700;font-size:15px;background:var(--soft);border-radius:10px;padding:6px 10px}
+.tag{display:inline-block;font-size:12px;border-radius:999px;padding:1px 9px;border:1px solid currentColor;margin-top:4px}
+.tag.now{color:var(--ok)}.tag.early{color:var(--warn)}.tag.late{color:var(--late)}
+.empty{text-align:center;color:var(--muted);padding:40px 10px}
+.photo{width:100%;max-height:300px;object-fit:contain;border-radius:12px;background:var(--soft);display:block}
+.status{font-size:14px;margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--soft);display:none}
+.status.on{display:block}.status.err{color:var(--late)}
+.kv{display:grid;grid-template-columns:96px 1fr;gap:6px 10px;font-size:15px;margin:0}
+.kv dt{color:var(--muted)}.kv dd{margin:0;word-break:break-word}
+.sources{font-size:13px;margin:8px 0 0;padding-left:18px}
+.sources:empty{display:none}
+.sources a{color:var(--wine);word-break:break-all}
+.actions{display:flex;gap:10px;margin:14px 0}.actions>*{flex:1}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;
+  padding:8px 12px calc(8px + env(safe-area-inset-bottom));gap:8px;justify-content:center}
+nav.tabs button{flex:1;max-width:200px;border:none;background:transparent;font-size:14px;min-height:52px}
+nav.tabs button.on{color:var(--wine);font-weight:700}
+nav.tabs button.add{background:var(--wine);color:var(--wine-ink);font-weight:700;border-radius:14px}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.overlay.on{display:flex}
+.sheet{background:var(--card);width:100%;max-width:640px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+.sheet h2{margin:0 0 6px;font-size:18px}
+.hist{font-size:14px;border-top:1px solid var(--line);padding:8px 0}
+.hist:first-of-type{border-top:none}
+input[type=file]{display:none}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>내 와인셀러</h1>
+  <p id="stats"></p>
+</header>
+
+<main>
+  <!-- 목록 -->
+  <section class="view on" id="view-list">
+    <div class="filters">
+      <input id="q" type="search" placeholder="이름·생산자·지역으로 찾기" autocomplete="off">
+      <div class="row">
+        <select id="flt-type" aria-label="종류"></select>
+        <select id="sort" aria-label="정렬">
+          <option value="new">최근 추가 순</option>
+          <option value="name">이름 순</option>
+          <option value="vintage">빈티지 오래된 순</option>
+          <option value="drink">마실 시기 끝나는 순</option>
+        </select>
+      </div>
+      <div class="toggles">
+        <button class="chip" id="flt-now" aria-pressed="false">지금 마시기 좋은 것</button>
+        <button class="chip" id="flt-empty" aria-pressed="false">다 마신 것도 보기</button>
+      </div>
+    </div>
+    <div id="list"></div>
+  </section>
+
+  <!-- 추가·수정 -->
+  <section class="view" id="view-form">
+    <div class="card">
+      <h2 id="form-title">와인 추가</h2>
+      <img class="photo" id="photo" alt="라벨 사진" hidden>
+      <div class="actions">
+        <button class="primary" id="btn-camera">라벨 사진 찍기</button>
+        <button id="btn-album">앨범에서 고르기</button>
+      </div>
+      <input type="file" id="file-camera" accept="image/*" capture="environment">
+      <input type="file" id="file-album" accept="image/*">
+      <button id="btn-read" hidden>AI로 라벨 다시 읽기</button>
+      <p class="status" id="status" role="status"></p>
+      <p class="hint">사진을 고르면 AI가 라벨을 읽어 아래 칸을 채웁니다. 틀린 곳은 직접 고쳐 주세요. 사진 없이 직접 적어도 됩니다.</p>
+    </div>
+
+    <div class="card">
+      <h2>와인 정보</h2>
+      <div id="fields-wine"></div>
+    </div>
+
+    <div class="card">
+      <h2>시세·평점·마실 시기</h2>
+      <button id="btn-market">AI로 시세·평점 찾기</button>
+      <p class="status" id="status-market" role="status"></p>
+      <p class="hint">이름과 빈티지를 먼저 확인한 뒤 눌러 주세요. 인터넷 검색 결과라 틀릴 수 있으니 아래 출처를 눌러 확인하세요.</p>
+      <div id="fields-market"></div>
+      <ul class="sources" id="form-sources"></ul>
+    </div>
+
+    <div class="card">
+      <h2>내 셀러</h2>
+      <div id="fields-cellar"></div>
+    </div>
+
+    <div class="actions">
+      <button id="btn-cancel">취소</button>
+      <button class="primary" id="btn-save">저장</button>
+    </div>
+  </section>
+
+  <!-- 상세 -->
+  <section class="view" id="view-detail"></section>
+
+  <!-- 설정 -->
+  <section class="view" id="view-settings">
+    <div class="card">
+      <h2>AI 열쇠 (API 키)</h2>
+      <label for="key">Claude API 키</label>
+      <input id="key" type="password" placeholder="sk-ant-..." autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="actions">
+        <button id="btn-key-del" class="danger">열쇠 지우기</button>
+        <button id="btn-key-save" class="primary">열쇠 저장</button>
+      </div>
+      <p class="hint" id="key-state"></p>
+      <p class="hint">열쇠는 이 휴대폰의 이 브라우저에만 저장되고, 사진을 읽을 때 Anthropic(Claude를 만든 회사)에만 보내집니다. 다른 사람과 같이 쓰는 기기에는 저장하지 마세요.</p>
+    </div>
+    <div class="card">
+      <h2>AI 사용량</h2>
+      <dl class="kv" id="usage"></dl>
+      <p class="hint">이 기기에서 쓴 양의 합계입니다. 실제 요금은 Claude Console의 청구 화면이 기준입니다.</p>
+      <button id="btn-usage-reset" class="ghost" style="margin-top:10px">사용량 0으로</button>
+    </div>
+    <div class="card">
+      <h2>백업</h2>
+      <p class="hint">기록은 이 휴대폰 안에만 있습니다. 브라우저 자료를 지우거나 기기를 바꾸면 사라지니 가끔 백업 파일을 받아 두세요.</p>
+      <div class="actions">
+        <button id="btn-export">백업 파일 받기</button>
+        <button id="btn-import">백업 불러오기</button>
+      </div>
+      <input type="file" id="file-import" accept="application/json,.json">
+      <p class="status" id="status-backup" role="status"></p>
+    </div>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button id="tab-list" class="on">목록</button>
+  <button id="tab-add" class="add">+ 추가</button>
+  <button id="tab-settings">설정</button>
+</nav>
+
+<div class="overlay" id="overlay"><div class="sheet" id="sheet"></div></div>
+
+<script>
+'use strict';
+/* ───────── 설정값 ───────── */
+const API_URL = 'https://api.anthropic.com/v1/messages';
+const MODEL = 'claude-opus-5-5';
+const TYPES = ['레드','화이트','스파클링','로제','디저트','주정강화','기타'];
+const YEAR = new Date().getFullYear();
+
+const FIELDS = {
+  wine: [
+    {k:'name', label:'와인 이름'},
+    {k:'producer', label:'생산자(와이너리)'},
+    {row:[{k:'vintage', label:'빈티지(생산 연도)', ph:'2019 또는 NV'}, {k:'type', label:'종류', options:TYPES}]},
+    {row:[{k:'country', label:'나라'}, {k:'region', label:'지역'}]},
+    {k:'grapes', label:'품종'},
+    {k:'alcohol', label:'도수', ph:'예: 13.5%'},
+  ],
+  market: [
+    {row:[{k:'marketLow', label:'시세 최저(원)', num:true}, {k:'marketHigh', label:'시세 최고(원)', num:true}]},
+    {k:'ratings', label:'평점'},
+    {row:[{k:'drinkFrom', label:'마실 시기 시작(연도)', num:true}, {k:'drinkTo', label:'마실 시기 끝(연도)', num:true}]},
+    {k:'marketNote', label:'설명', area:true},
+  ],
+  cellar: [
+    {row:[{k:'qty', label:'병 수', num:true}, {k:'location', label:'위치', ph:'예: 2층 왼쪽'}]},
+    {row:[{k:'buyPrice', label:'구입가(1병, 원)', num:true}, {k:'buyDate', label:'구입일', date:true}]},
+    {k:'buyPlace', label:'구입처'},
+    {k:'notes', label:'메모', area:true},
+  ],
+};
+const ALL_FIELDS = Object.values(FIELDS).flat().flatMap(f => f.row || [f]);
+
+/* ───────── 작은 도구 ───────── */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const won = n => (n || n === 0) && !isNaN(n) ? Number(n).toLocaleString('ko-KR') + '원' : '';
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset()*60000).toISOString().slice(0,10); };
+const safeUrl = u => /^https?:\/\//i.test(String(u || '')) ? String(u) : '';
+const numOrNull = v => { if (v === '' || v == null) return null; const n = Number(String(v).replace(/[^\d.-]/g,'')); return isFinite(n) ? n : null; };
+function setStatus(id, msg, isErr){ const el = $(id); el.textContent = msg || ''; el.className = 'status' + (msg ? ' on' : '') + (isErr ? ' err' : ''); }
+
+/* ───────── 저장소 (휴대폰 안 IndexedDB) ───────── */
+let dbp;
+function db(){
+  return dbp ||= new Promise((res, rej) => {
+    const r = indexedDB.open('wine-cellar', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('wines', {keyPath:'id'});
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function tx(mode, fn){
+  const d = await db();
+  return new Promise((res, rej) => {
+    const t = d.transaction('wines', mode); const out = fn(t.objectStore('wines'));
+    t.oncomplete = () => res(out.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+  });
+}
+const store = {
+  all: () => tx('readonly', s => s.getAll()),
+  put: w => tx('readwrite', s => s.put(w)),
+  del: id => tx('readwrite', s => s.delete(id)),
+};
+
+/* ───────── 상태 ───────── */
+let wines = [];
+let form = null;     // {id, photo, sources, apiImage}
+const getKey = () => localStorage.getItem('wc.key') || '';
+
+/* ───────── 화면 전환 ───────── */
+function show(view){
+  for (const v of document.querySelectorAll('.view')) v.classList.toggle('on', v.id === 'view-' + view);
+  $('tab-list').classList.toggle('on', view === 'list' || view === 'detail');
+  $('tab-settings').classList.toggle('on', view === 'settings');
+  window.scrollTo(0, 0);
+}
+
+/* ───────── 마실 시기 ───────── */
+function drinkState(w){
+  const f = numOrNull(w.drinkFrom), t = numOrNull(w.drinkTo);
+  if (f == null && t == null) return null;
+  if (f != null && YEAR < f) return {cls:'early', text:`${f}년부터`};
+  if (t != null && YEAR > t) return {cls:'late', text:`적기 지남(~${t})`};
+  return {cls:'now', text:'지금 적기'};
+}
+
+/* ───────── 목록 ───────── */
+function renderStats(){
+  const have = wines.filter(w => (w.qty||0) > 0);
+  const bottles = have.reduce((a,w) => a + (w.qty||0), 0);
+  const value = have.reduce((a,w) => a + (w.qty||0) * (numOrNull(w.buyPrice)||0), 0);
+  $('stats').textContent = wines.length
+    ? `${have.length}종 ${bottles}병` + (value ? ` · 구입가 합계 ${won(value)}` : '')
+    : '아직 기록이 없습니다';
+}
+function renderList(){
+  renderStats();
+  const q = $('q').value.trim().toLowerCase();
+  const type = $('flt-type').value;
+  const onlyNow = $('flt-now').getAttribute('aria-pressed') === 'true';
+  const withEmpty = $('flt-empty').getAttribute('aria-pressed') === 'true';
+  const rows = wines.filter(w => {
+    if (!withEmpty && !((w.qty||0) > 0)) return false;
+    if (type && w.type !== type) return false;
+    if (onlyNow && drinkState(w)?.cls !== 'now') return false;
+    if (q && ![w.name,w.producer,w.region,w.country,w.grapes,w.vintage,w.location].join(' ').toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const big = 99999;
+  rows.sort({
+    new: (a,b) => (b.createdAt||0) - (a.createdAt||0),
+    name: (a,b) => String(a.name).localeCompare(String(b.name), 'ko'),
+    vintage: (a,b) => (parseInt(a.vintage)||big) - (parseInt(b.vintage)||big),
+    drink: (a,b) => (numOrNull(a.drinkTo)??big) - (numOrNull(b.drinkTo)??big),
+  }[$('sort').value]);
+
+  if (!rows.length){
+    $('list').innerHTML = `<p class="empty">${wines.length ? '조건에 맞는 와인이 없습니다.' : '아래 <b>+ 추가</b>를 눌러 첫 와인의 라벨을 찍어 보세요.'}</p>`;
+    return;
+  }
+  $('list').innerHTML = rows.map(w => {
+    const ds = drinkState(w);
+    const sub = [w.producer, w.region || w.country, w.location && '위치 ' + w.location].filter(Boolean).join(' · ');
+    return `<button class="wine" data-id="${esc(w.id)}">
+      <span class="thumb" ${safePhoto(w.photo) ? `style="background-image:url('${safePhoto(w.photo)}')"` : ''}></span>
+      <span class="body">
+        <span class="name">${esc(w.name)}${w.vintage ? ' ' + esc(w.vintage) : ''}</span>
+        <span class="sub">${esc(sub) || '&nbsp;'}</span>
+        ${ds ? `<span class="tag ${ds.cls}">${esc(ds.text)}</span>` : ''}
+      </span>
+      <span class="qty">${Number(w.qty)||0}병</span>
+    </button>`;
+  }).join('');
+}
+// 저장된 사진은 이 앱이 만든 JPEG 자료 주소만 인정한다(백업 파일에 엉뚱한 주소가 들어와도 쓰지 않음)
+const safePhoto = p => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(String(p || '')) ? p : '';
+
+/* ───────── 입력 화면 ───────── */
+function fieldHtml(f){
+  if (f.row) return `<div class="row">${f.row.map(fieldHtml).join('')}</div>`;
+  const id = 'f-' + f.k;
+  let input;
+  if (f.options) input = `<select id="${id}"><option value="">선택</option>${f.options.map(o => `<option>${o}</option>`).join('')}</select>`;
+  else if (f.area) input = `<textarea id="${id}"></textarea>`;
+  else input = `<input id="${id}" ${f.date ? 'type="date"' : f.num ? 'inputmode="numeric"' : ''} placeholder="${esc(f.ph||'')}" autocomplete="off">`;
+  return `<div><label for="${id}">${esc(f.label)}</label>${input}</div>`;
+}
+function buildForm(){
+  for (const g of Object.keys(FIELDS)) $('fields-' + g).innerHTML = FIELDS[g].map(fieldHtml).join('');
+  $('flt-type').innerHTML = '<option value="">모든 종류</option>' + TYPES.map(t => `<option>${t}</option>`).join('');
+}
+function fillForm(obj){
+  for (const f of ALL_FIELDS){
+    const v = obj[f.k];
+    if (v == null || v === '') continue;
+    if (f.options && !f.options.includes(v)) continue;
+    $('f-' + f.k).value = v;
+  }
+}
+function readForm(){
+  const o = {};
+  for (const f of ALL_FIELDS){
+    const v = $('f-' + f.k).value.trim();
+    o[f.k] = f.num ? numOrNull(v) : v;
+  }
+  return o;
+}
+function renderSources(el, sources){
+  el.innerHTML = (Array.isArray(sources) ? sources : []).filter(s => s && safeUrl(s.url)).map(s =>
+    `<li><a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${esc(s.title || s.url)}</a></li>`).join('');
+}
+function openForm(w){
+  form = {id: w?.id || null, photo: safePhoto(w?.photo), sources: w?.sources || [], apiImage: null};
+  for (const f of ALL_FIELDS) $('f-' + f.k).value = '';
+  if (w) fillForm(w); else { $('f-qty').value = 1; $('f-buyDate').value = today(); }
+  $('form-title').textContent = w ? '와인 수정' : '와인 추가';
+  $('photo').hidden = !form.photo; if (form.photo) $('photo').src = form.photo;
+  $('btn-read').hidden = true;
+  setStatus('status'); setStatus('status-market');
+  renderSources($('form-sources'), form.sources);
+  show('form');
+}
+
+/* ───────── 사진 줄이기 ───────── */
+function loadImage(file){
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file); const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); res(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('사진을 열 수 없습니다. 다른 사진으로 해 보세요.')); };
+    img.src = url;
+  });
+}
+function shrink(img, maxSide, quality){
+  const s = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', quality);
+}
+async function onPhoto(file){
+  if (!file) return;
+  try{
+    const img = await loadImage(file);
+    form.photo = shrink(img, 480, 0.72);                       // 목록에 저장할 작은 사진
+    form.apiImage = shrink(img, 1568, 0.85).split(',')[1];     // AI에 보낼 사진
+    $('photo').src = form.photo; $('photo').hidden = false;
+    $('btn-read').hidden = false;
+    if (getKey()) await readLabel();
+    else setStatus('status', 'AI 열쇠가 없어 자동으로 읽지 못했습니다. 설정에서 열쇠를 넣거나 아래 칸을 직접 적어 주세요.');
+  }catch(e){ setStatus('status', e.message, true); }
+}
+
+/* ───────── AI 호출 ───────── */
+function addUsage(u){
+  if (!u) return;
+  const t = JSON.parse(localStorage.getItem('wc.usage') || '{}');
+  t.calls = (t.calls||0) + 1;
+  t.input = (t.input||0) + (u.input_tokens||0) + (u.cache_read_input_tokens||0) + (u.cache_creation_input_tokens||0);
+  t.output = (t.output||0) + (u.output_tokens||0);
+  t.searches = (t.searches||0) + (u.server_tool_use?.web_search_requests||0);
+  localStorage.setItem('wc.usage', JSON.stringify(t));
+}
+async function callClaude(body){
+  const key = getKey();
+  if (!key) throw new Error('AI 열쇠가 없습니다. 설정에서 먼저 넣어 주세요.');
+  let res;
+  try{
+    res = await fetch(API_URL, {method:'POST', headers:{
+      'content-type':'application/json',
+      'x-api-key': key,
+      'anthropic-version':'2026-10-21',
+      'anthropic-beta':'server-side-fallback-2026-07-01',       // AI가 답을 거절하면 다른 모델로 한 번 더 시도
+      'anthropic-dangerous-direct-browser-access':'true',       // 브라우저에서 직접 부르기 허용
+    }, body: JSON.stringify({model: MODEL, max_tokens: 16000, fallbacks: 'default', ...body})});
+  }catch(e){ throw new Error('인터넷 연결을 확인해 주세요. (AI에 닿지 못했습니다)'); }
+  const data = await res.json().catch(() => null);
+  if (!res.ok){
+    const m = data?.error?.message || '';
+    if (res.status === 401) throw new Error(m.startsWith('CORS')
+      ? '이 AI 계정은 브라우저에서 직접 부르는 것이 막혀 있습니다.'
+      : 'AI 열쇠가 맞지 않습니다. 설정에서 다시 확인해 주세요.');
+    if (res.status === 429) throw new Error('요청이 많아 잠시 막혔습니다. 조금 뒤에 다시 해 주세요.');
+    if (res.status >= 500) throw new Error('AI 쪽이 잠시 바쁩니다. 조금 뒤에 다시 해 주세요.');
+    if (/credit balance/i.test(m)) throw new Error('AI 계정의 잔액이 부족합니다. Claude Console의 결제 화면에서 충전해 주세요.');
+    throw new Error('AI 요청이 거절됐습니다: ' + (m || res.status));
+  }
+  addUsage(data.usage);
+  if (data.stop_reason === 'refusal') throw new Error('AI가 이 요청에 답하지 않았습니다. 직접 적어 주세요.');
+  return data;
+}
+const textOf = data => (data.content||[]).filter(b => b.type === 'text').map(b => b.text).join('');
+
+const LABEL_SCHEMA = {type:'object', additionalProperties:false,
+  required:['name','producer','vintage','type','country','region','grapes','alcohol','unsure'],
+  properties:{
+    name:{type:'string', description:'라벨에 적힌 와인 이름(원어 그대로)'},
+    producer:{type:'string', description:'생산자/와이너리'},
+    vintage:{type:'string', description:'네 자리 연도. 논빈티지는 NV. 안 보이면 빈 문자열'},
+    type:{type:'string', enum:[...TYPES, '']},
+    country:{type:'string', description:'한국어 나라 이름'},
+    region:{type:'string', description:'지역/아펠라시옹(원어 그대로)'},
+    grapes:{type:'string', description:'품종. 라벨에 없으면 그 와인의 규정상 확실한 경우만, 아니면 빈 문자열'},
+    alcohol:{type:'string', description:'예: 13.5%'},
+    unsure:{type:'string', description:'읽기 어려웠거나 추측한 부분을 한국어 한 문장으로. 없으면 빈 문자열'},
+  }};
+
+async function readLabel(){
+  if (!form.apiImage){ setStatus('status', '먼저 사진을 골라 주세요.', true); return; }
+  setStatus('status', 'AI가 라벨을 읽는 중… (10~30초)');
+  $('btn-read').disabled = true;
+  try{
+    const data = await callClaude({
+      system: '와인 라벨 사진을 읽어 정보를 뽑는다. 사진에서 보이는 것만 적고, 보이지 않는 것은 빈 문자열로 둔다. 지어내지 않는다.',
+      output_config: {effort:'medium', format:{type:'json_schema', schema: LABEL_SCHEMA}},
+      messages: [{role:'user', content:[
+        {type:'image', source:{type:'base64', media_type:'image/jpeg', data: form.apiImage}},
+        {type:'text', text:'이 와인 라벨을 읽어 주세요.'},
+      ]}],
+    });
+    let info;
+    try{ info = JSON.parse(textOf(data)); }
+    catch(e){ throw new Error('AI의 답을 읽지 못했습니다. "AI로 라벨 다시 읽기"를 눌러 주세요.'); }
+    if (!info.name && !info.producer){ setStatus('status', '라벨을 읽지 못했습니다. 더 밝고 가깝게 다시 찍거나 직접 적어 주세요.', true); return; }
+    fillForm(info);
+    setStatus('status', '라벨을 읽었습니다. 틀린 곳이 없는지 확인해 주세요.' + (info.unsure ? ' 확실하지 않은 부분: ' + info.unsure : ''));
+  }catch(e){ setStatus('status', e.message, true); }
+  finally{ $('btn-read').disabled = false; }
+}
+
+function collectSources(content, into){
+  for (const b of content || []){
+    if (b.type === 'text') for (const c of b.citations || []) if (c.url) into.set(c.url, {url:c.url, title:c.title||c.url, cited:true});
+    if (b.type === 'web_search_tool_result' && Array.isArray(b.content))   // 검색 오류일 때는 목록이 아니라서 건너뜀
+      for (const r of b.content) if (r.url && !into.has(r.url)) into.set(r.url, {url:r.url, title:r.title||r.url});
+  }
+}
+function parseJsonLoose(text){
+  const m = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const raw = m ? m[1] : text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
+  return JSON.parse(raw);
+}
+async function findMarket(){
+  const w = readForm();
+  if (!w.name){ setStatus('status-market', '와인 이름을 먼저 적어 주세요.', true); return; }
+  setStatus('status-market', 'AI가 인터넷에서 찾는 중… (30초~1분)');
+  $('btn-market').disabled = true;
+  try{
+    const ident = [w.producer, w.name, w.vintage, w.region, w.country].filter(Boolean).join(', ');
+    const messages = [{role:'user', content:
+`다음 와인의 시세, 평점, 마시기 좋은 시기를 웹에서 찾아 주세요.
+와인: ${ident}
+
+규칙:
+- 반드시 검색 결과에 근거한 값만 적고, 못 찾은 항목은 null로 둡니다. 추측하지 않습니다.
+- 가격은 750ml 1병의 한국 소매가(원)를 우선합니다. 한국 가격이 없으면 해외 평균가를 원화로 어림해 넣고 price_note에 "해외가 환산"이라고 밝힙니다.
+- 빈티지가 다른 가격·평점밖에 없으면 그 사실을 price_note에 적습니다.
+- 마지막에 아래 모양의 JSON 코드 블록 하나만 답합니다. 값은 한국어로 씁니다.
+
+\`\`\`json
+{"price_krw_low": 숫자 또는 null, "price_krw_high": 숫자 또는 null, "price_note": "가격의 근거와 주의점 한두 문장",
+ "ratings": "예: Vivino 4.2 / Wine Spectator 92 (없으면 빈 문자열)",
+ "drink_from": 연도 숫자 또는 null, "drink_to": 연도 숫자 또는 null,
+ "summary": "맛과 스타일 한두 문장"}
+\`\`\``}];
+    const sources = new Map();
+    let data;
+    for (let i = 0; i < 4; i++){
+      data = await callClaude({
+        output_config: {effort:'medium'},
+        tools: [{type:'web_search_20260318', name:'web_search', max_uses:5,
+                 user_location:{type:'approximate', country:'KR', timezone:'Asia/Seoul'}}],
+        messages,
+      });
+      collectSources(data.content, sources);
+      if (data.stop_reason !== 'pause_turn') break;
+      messages.push({role:'assistant', content: data.content});   // 잠시 멈춘 검색을 이어서 진행
+    }
+    let info;
+    try{ info = parseJsonLoose(textOf(data)); }
+    catch(e){ throw new Error('AI의 답을 읽지 못했습니다. 한 번 더 눌러 주세요.'); }
+    fillForm({
+      marketLow: info.price_krw_low, marketHigh: info.price_krw_high, ratings: info.ratings,
+      drinkFrom: info.drink_from, drinkTo: info.drink_to,
+      marketNote: [info.price_note, info.summary].filter(Boolean).join(' '),
+    });
+    const list = [...sources.values()].sort((a,b) => (b.cited?1:0) - (a.cited?1:0)).slice(0, 6).map(({url,title}) => ({url,title}));
+    form.sources = list;
+    renderSources($('form-sources'), list);
+    setStatus('status-market', list.length ? '찾았습니다. 아래 출처를 눌러 맞는지 확인한 뒤 저장해 주세요.' : '답은 받았지만 출처가 없습니다. 값이 틀릴 수 있으니 주의해 주세요.', !list.length);
+  }catch(e){ setStatus('status-market', e.message, true); }
+  finally{ $('btn-market').disabled = false; }
+}
+
+/* ───────── 저장·상세 ───────── */
+async function saveForm(){
+  const v = readForm();
+  if (!v.name){ setStatus('status', '와인 이름은 꼭 적어 주세요.', true); window.scrollTo(0,0); return; }
+  const old = form.id ? wines.find(w => w.id === form.id) : null;
+  const w = {...(old || {id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2,6), createdAt: Date.now(), history: []}),
+    ...v, qty: Math.max(0, Math.round(v.qty ?? 0)), photo: form.photo, sources: form.sources, updatedAt: Date.now()};
+  await store.put(w);
+  wines = await store.all();
+  renderList(); openDetail(w.id);
+}
+function openDetail(id){
+  const w = wines.find(x => x.id === id); if (!w){ show('list'); return; }
+  const ds = drinkState(w);
+  const price = w.marketLow || w.marketHigh ? [won(w.marketLow), won(w.marketHigh)].filter(Boolean).join(' ~ ') : '';
+  const win = w.drinkFrom || w.drinkTo ? `${w.drinkFrom||'?'} ~ ${w.drinkTo||'?'}년` : '';
+  const row = (k, v) => v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : '';
+  const hist = Array.isArray(w.history) ? w.history : [];
+  $('view-detail').innerHTML = `
+    <div class="card">
+      ${safePhoto(w.photo) ? `<img class="photo" src="${safePhoto(w.photo)}" alt="라벨 사진">` : ''}
+      <h2 style="font-size:20px;margin-top:10px">${esc(w.name)}${w.vintage ? ' ' + esc(w.vintage) : ''}</h2>
+      <p class="hint" style="margin:0">${esc([w.producer, w.type].filter(Boolean).join(' · '))}</p>
+      ${ds ? `<span class="tag ${ds.cls}">${esc(ds.text)}</span>` : ''}
+      <div class="actions">
+        <button class="primary" id="d-drink" ${(w.qty||0) > 0 ? '' : 'disabled'}>마셨어요</button>
+        <button id="d-edit">수정</button>
+      </div>
+    </div>
+    <div class="card"><h2>내 셀러</h2><dl class="kv">
+      ${row('남은 병 수', (Number(w.qty)||0) + '병')}${row('위치', w.location)}${row('구입가', won(w.buyPrice))}
+      ${row('구입일', w.buyDate)}${row('구입처', w.buyPlace)}${row('메모', w.notes)}</dl></div>
+    ${w.country || w.region || w.grapes || w.alcohol ? `<div class="card"><h2>와인 정보</h2><dl class="kv">
+      ${row('나라', w.country)}${row('지역', w.region)}${row('품종', w.grapes)}${row('도수', w.alcohol)}</dl></div>` : ''}
+    ${price || w.ratings || win || w.marketNote ? `<div class="card"><h2>시세·평점</h2><dl class="kv">
+      ${row('시세', price)}${row('평점', w.ratings)}${row('마실 시기', win)}${row('설명', w.marketNote)}</dl>
+      <ul class="sources" id="d-sources"></ul>
+      <p class="hint">AI가 인터넷에서 찾은 값은 틀릴 수 있습니다. 출처를 눌러 확인하세요.</p></div>` : ''}
+    ${hist.length ? `<div class="card"><h2>마신 기록</h2>${hist.slice().reverse().map(h =>
+      `<div class="hist"><b>${esc(h.date)}</b> · ${Number(h.qty)||0}병${h.score ? ' · ' + '★'.repeat(Math.min(5, Number(h.score)||0)) : ''}${h.note ? '<br>' + esc(h.note) : ''}</div>`).join('')}</div>` : ''}
+    <div class="actions"><button id="d-back">목록으로</button><button class="danger" id="d-del">삭제</button></div>`;
+  if ($('d-sources')) renderSources($('d-sources'), w.sources);
+  $('d-back').onclick = () => show('list');
+  $('d-edit').onclick = () => openForm(w);
+  $('d-drink').onclick = () => openDrink(w);
+  $('d-del').onclick = async () => {
+    if (!await ask(`"${w.name}" 기록을 지울까요?`, '마신 기록까지 모두 사라지고 되돌릴 수 없습니다.', '삭제')) return;
+    await store.del(w.id); wines = await store.all(); renderList(); show('list');
+  };
+  show('detail');
+}
+
+/* ───────── 아래에서 올라오는 창 ───────── */
+function sheet(html){ $('sheet').innerHTML = html; $('overlay').classList.add('on'); }
+function closeSheet(){ $('overlay').classList.remove('on'); $('sheet').innerHTML = ''; }
+function ask(title, body, okLabel){
+  return new Promise(res => {
+    sheet(`<h2>${esc(title)}</h2><p class="hint">${esc(body)}</p>
+      <div class="actions"><button id="ask-no">취소</button><button class="primary" id="ask-ok">${esc(okLabel)}</button></div>`);
+    $('ask-no').onclick = () => { closeSheet(); res(false); };
+    $('ask-ok').onclick = () => { closeSheet(); res(true); };
+  });
+}
+function openDrink(w){
+  sheet(`<h2>마신 기록 남기기</h2><p class="hint">${esc(w.name)} · 남은 ${Number(w.qty)||0}병</p>
+    <div class="row"><div><label for="dr-qty">마신 병 수</label><input id="dr-qty" inputmode="numeric" value="1"></div>
+    <div><label for="dr-date">날짜</label><input id="dr-date" type="date" value="${today()}"></div></div>
+    <label for="dr-score">내 점수</label>
+    <select id="dr-score"><option value="">안 매김</option>${[5,4,3,2,1].map(n => `<option value="${n}">${'★'.repeat(n)}</option>`).join('')}</select>
+    <label for="dr-note">시음 메모</label><textarea id="dr-note" placeholder="맛, 같이 먹은 음식, 다음에 또 살지"></textarea>
+    <p class="status" id="dr-status"></p>
+    <div class="actions"><button id="dr-no">취소</button><button class="primary" id="dr-ok">기록</button></div>`);
+  $('dr-no').onclick = closeSheet;
+  $('dr-ok').onclick = async () => {
+    const n = numOrNull($('dr-qty').value);
+    if (!n || n < 1 || n > w.qty || !Number.isInteger(n)){ setStatus('dr-status', `1부터 ${w.qty} 사이의 숫자를 적어 주세요.`, true); return; }
+    const next = {...w, qty: w.qty - n, updatedAt: Date.now(),
+      history: [...(Array.isArray(w.history) ? w.history : []), {date: $('dr-date').value || today(), qty: n, score: numOrNull($('dr-score').value), note: $('dr-note').value.trim()}]};
+    await store.put(next); wines = await store.all();
+    closeSheet(); renderList(); openDetail(w.id);
+  };
+}
+
+/* ───────── 설정 ───────── */
+function renderSettings(){
+  $('key').value = '';
+  const k = getKey();
+  $('key-state').textContent = k ? `열쇠가 저장되어 있습니다 (끝 네 글자: ${k.slice(-4)})` : '저장된 열쇠가 없습니다. 열쇠가 없어도 직접 적어서 기록할 수 있습니다.';
+  const u = JSON.parse(localStorage.getItem('wc.usage') || '{}');
+  const n = v => (v||0).toLocaleString('ko-KR');
+  $('usage').innerHTML = `<dt>AI 호출</dt><dd>${n(u.calls)}번</dd><dt>웹 검색</dt><dd>${n(u.searches)}번</dd>
+    <dt>보낸 양</dt><dd>${n(u.input)} 토큰</dd><dt>받은 양</dt><dd>${n(u.output)} 토큰</dd>`;
+}
+function exportBackup(){
+  const blob = new Blob([JSON.stringify({app:'wine-cellar', version:1, exportedAt:new Date().toISOString(), wines}, null, 1)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `와인셀러-백업-${today()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  setStatus('status-backup', `${wines.length}개 기록을 파일로 내보냈습니다. 내려받기 폴더를 확인해 주세요.`);
+}
+async function importBackup(file){
+  if (!file) return;
+  try{
+    const data = JSON.parse(await file.text());
+    const list = Array.isArray(data?.wines) ? data.wines.filter(w => w && typeof w.id === 'string' && typeof w.name === 'string') : null;
+    if (data?.app !== 'wine-cellar' || !list) throw new Error('이 앱의 백업 파일이 아닙니다.');
+    const same = list.filter(w => wines.some(x => x.id === w.id)).length;
+    if (!await ask(`백업의 기록 ${list.length}개를 불러올까요?`,
+      same ? `그중 ${same}개는 지금 있는 기록과 같은 것이라 백업 내용으로 바뀝니다. 나머지 기록은 그대로 둡니다.` : '지금 있는 기록은 그대로 두고 더합니다.', '불러오기')) return;
+    for (const w of list) await store.put({...w, qty: Math.max(0, Math.round(Number(w.qty)||0)), photo: safePhoto(w.photo)});
+    wines = await store.all(); renderList();
+    setStatus('status-backup', `${list.length}개 기록을 불러왔습니다.`);
+  }catch(e){ setStatus('status-backup', e instanceof SyntaxError ? '파일을 읽을 수 없습니다. 백업 파일이 맞는지 확인해 주세요.' : e.message, true); }
+}
+
+/* ───────── 연결 ───────── */
+function wire(){
+  $('tab-list').onclick = () => { renderList(); show('list'); };
+  $('tab-add').onclick = () => openForm(null);
+  $('tab-settings').onclick = () => { renderSettings(); show('settings'); };
+  $('q').oninput = renderList; $('flt-type').onchange = renderList; $('sort').onchange = renderList;
+  for (const id of ['flt-now','flt-empty']) $(id).onclick = e => {
+    const b = e.currentTarget; b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); renderList(); };
+  $('list').onclick = e => { const b = e.target.closest('.wine'); if (b) openDetail(b.dataset.id); };
+  $('btn-camera').onclick = () => $('file-camera').click();
+  $('btn-album').onclick = () => $('file-album').click();
+  for (const id of ['file-camera','file-album']) $(id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; onPhoto(f); };
+  $('btn-read').onclick = readLabel;
+  $('btn-market').onclick = findMarket;
+  $('btn-save').onclick = saveForm;
+  $('btn-cancel').onclick = () => form?.id ? openDetail(form.id) : show('list');
+  $('btn-key-save').onclick = () => { const v = $('key').value.trim(); if (v) localStorage.setItem('wc.key', v); renderSettings(); };
+  $('btn-key-del').onclick = async () => { if (getKey() && await ask('저장된 열쇠를 지울까요?', '와인 기록은 그대로 남습니다.', '지우기')){ localStorage.removeItem('wc.key'); renderSettings(); } };
+  $('btn-usage-reset').onclick = () => { localStorage.removeItem('wc.usage'); renderSettings(); };
+  $('btn-export').onclick = exportBackup;
+  $('btn-import').onclick = () => $('file-import').click();
+  $('file-import').onchange = e => { const f = e.target.files[0]; e.target.value = ''; importBackup(f); };
+  $('overlay').onclick = e => { if (e.target === $('overlay') && !$('ask-ok')) closeSheet(); };
+}
+(async function start(){
+  buildForm(); wire();
+  try{ wines = await store.all(); }
+  catch(e){ $('list').innerHTML = '<p class="empty">이 브라우저에서는 기록을 저장할 수 없습니다. 사생활 보호 모드를 끄고 다시 열어 주세요.</p>'; return; }
+  renderList();
+})();
+</script>
+</body>
+</html>
