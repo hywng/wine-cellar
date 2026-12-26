@@ -26,6 +26,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 input[type=file]{display:none}
+[hidden]{display:none !important}
 
 /* 버튼 */
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:54px;padding:0 18px;border-radius:var(--r);
@@ -210,14 +211,15 @@ summary::-webkit-details-marker{display:none}
     <div class="f"><span class="lab">종류</span><div class="chips" id="f-type">
       <button type="button" data-cat="red">레드</button><button type="button" data-cat="white">화이트</button><button type="button" data-cat="champ">샴페인</button><button type="button" data-cat="etc">기타</button></div></div>
     <div class="f"><label for="f-buyPrice">산 가격 (한 병, 원)</label><input class="in" id="f-buyPrice" inputmode="numeric" placeholder="안 적어도 됩니다" autocomplete="off"></div>
+    <div class="two">
+      <div class="f"><label for="f-drinkFrom">마실 시기 시작 (연도)</label><input class="in" id="f-drinkFrom" inputmode="numeric" autocomplete="off"></div>
+      <div class="f"><label for="f-drinkTo">마실 시기 끝 (연도)</label><input class="in" id="f-drinkTo" inputmode="numeric" autocomplete="off"></div>
+    </div>
+    <p class="hint" style="margin:-6px 0 8px">마실 시기는 AI가 추정해 채웁니다. 비워 두고 저장해도 뒤에서 채워 저장합니다.</p>
     <details id="more">
       <summary>더 적기</summary>
       <div class="f"><label for="f-producer">생산자</label><input class="in" id="f-producer" autocomplete="off"></div>
       <div class="f"><label for="f-region">지역</label><input class="in" id="f-region" autocomplete="off"></div>
-      <div class="two">
-        <div class="f"><label for="f-drinkFrom">마실 시기 시작 (연도)</label><input class="in" id="f-drinkFrom" inputmode="numeric" autocomplete="off"></div>
-        <div class="f"><label for="f-drinkTo">마실 시기 끝 (연도)</label><input class="in" id="f-drinkTo" inputmode="numeric" autocomplete="off"></div>
-      </div>
       <div class="f"><label for="f-notes">메모</label><textarea class="in" id="f-notes"></textarea></div>
       <button class="btn text" id="btn-photo">사진 넣기</button>
       <input type="file" id="file-photo" accept="image/*">
@@ -473,6 +475,7 @@ async function saveForm(){
       await store.put(next); wines = await store.all(); form = null;
       refresh(); show('home');
       setStatus('home-status', `이미 있는 와인이라 병 수를 더했습니다. ${next.name} ${next.qty}병`);
+      fillWindows();
       return;
     }
   }
@@ -482,6 +485,7 @@ async function saveForm(){
   await store.put(w); wines = await store.all(); form = null;
   refresh();
   if (old) openDetail(w.id); else { setStatus('home-status'); show('home'); }
+  fillWindows();   // 마실 시기가 비었으면 뒤에서 채워 저장한다
 }
 
 /* ───────── 사진 줄이기 ───────── */
@@ -551,8 +555,8 @@ const WINE_PROPS = {
   country:{type:'string', description:'한국어 나라 이름'},
   region:{type:'string', description:'지역/아펠라시옹(원어 그대로)'},
   grapes:{type:'string', description:'품종. 라벨에 없어도 어떤 와인인지 확실하면 알려진 품종을 적는다. 모르면 빈 문자열'},
-  drink_from:{type:'string', description:'마시기 좋은 시기의 시작 연도(네 자리). 라벨이 아니라 이 와인과 빈티지에 대한 일반 지식으로 추정한다. 어떤 와인인지 확신이 없거나 빈티지를 모르면 빈 문자열'},
-  drink_to:{type:'string', description:'마시기 좋은 시기의 끝 연도(네 자리). 같은 방식으로 추정한다. 모르면 빈 문자열'},
+  drink_from:{type:'string', description:`마시기 좋은 시기의 시작 연도(네 자리). 라벨이 아니라 이 와인과 빈티지에 대한 일반 지식으로 추정한다. 올해는 ${YEAR}년이다. 빈티지가 없거나 NV면 지금 산 병으로 보고 올해부터의 기간을 적는다. 어떤 와인인지 몰라도 종류·지역·품종으로 어림한다. 그것도 알 수 없을 때만 빈 문자열`},
+  drink_to:{type:'string', description:'마시기 좋은 시기의 끝 연도(네 자리). 같은 방식으로 추정한다. 알 수 없을 때만 빈 문자열'},
 };
 const BATCH_SCHEMA = {type:'object', additionalProperties:false, required:['wines','unsure'], properties:{
   wines:{type:'array', items:{type:'object', additionalProperties:false, required:[...Object.keys(WINE_PROPS), 'count'],
@@ -565,7 +569,7 @@ async function readOne(file, b, img){
   img ||= await loadImage(file);
   const photo = shrink(img, 480, 0.72);                                  // 목록에 저장할 작은 사진
   const data = await callClaude({
-    system: '사진에 보이는 와인 병을 모두 찾아 라벨을 읽는다. 같은 와인(생산자·이름·빈티지가 같음)이 여러 병이면 한 항목으로 묶고 count에 병 수를 적는다. 이름·생산자·빈티지는 라벨에서 보이는 것만 적는다. 종류·나라·지역·품종은 라벨에 없어도 어떤 와인인지 확실하면 알려진 사실로 채운다. 마시기 좋은 시기는 일반 지식으로 추정한다. 확신이 없는 것은 빈 문자열로 두고 지어내지 않는다. 라벨을 읽을 수 없는 병은 목록에 넣지 말고 unsure에 알린다.',
+    system: '사진에 보이는 와인 병을 모두 찾아 라벨을 읽는다. 같은 와인(생산자·이름·빈티지가 같음)이 여러 병이면 한 항목으로 묶고 count에 병 수를 적는다. 이름·생산자·빈티지는 라벨에서 보이는 것만 적는다. 종류·나라·지역·품종은 라벨에 없어도 어떤 와인인지 확실하면 알려진 사실로 채운다. 마시기 좋은 시기는 일반 지식으로 추정해 되도록 채운다. 그 밖에 확신이 없는 것은 빈 문자열로 두고 지어내지 않는다. 라벨을 읽을 수 없는 병은 목록에 넣지 말고 unsure에 알린다.',
     output_config: {effort:'medium', format:{type:'json_schema', schema: BATCH_SCHEMA}},
     messages: [{role:'user', content:[
       {type:'image', source:{type:'base64', media_type:'image/jpeg', data: shrink(img, 1568, 0.85).split(',')[1]}},   // AI에 보낼 사진
@@ -656,6 +660,42 @@ async function addPhotos(files){
   renderBatch(); batchStatus(); show('batch');
 }
 
+/* ───────── 마실 시기 채우기 (저장된 와인 중 비어 있는 것을 뒤에서 채워 저장) ───────── */
+const WIN_SCHEMA = {type:'object', additionalProperties:false, required:['wines'], properties:{
+  wines:{type:'array', items:{type:'object', additionalProperties:false, required:['i','drink_from','drink_to'], properties:{
+    i:{type:'integer', description:'목록의 번호'},
+    drink_from:{type:'string', description:'시작 연도(네 자리). 알 수 없을 때만 빈 문자열'},
+    drink_to:{type:'string', description:'끝 연도(네 자리). 알 수 없을 때만 빈 문자열'}}}}}};
+const noWindow = w => numOrNull(w.drinkFrom) == null && numOrNull(w.drinkTo) == null;
+let winBusy = false;
+async function fillWindows(){
+  if (winBusy || !getKey()) return;
+  const todo = wines.filter(w => (w.qty||0) > 0 && noWindow(w) && !w.drinkTried).slice(0, 30);
+  if (!todo.length) return;
+  winBusy = true;
+  try{
+    const data = await callClaude({
+      system: `와인 목록의 각 와인에 대해 마시기 좋은 시기(시작 연도와 끝 연도)를 일반 지식으로 추정한다. 올해는 ${YEAR}년이다. 빈티지가 없거나 NV면 지금 산 병으로 보고 올해부터의 기간을 적는다. 어떤 와인인지 정확히 몰라도 종류·지역·품종으로 어림한다. 그것도 알 수 없을 때만 빈 문자열로 둔다. 모든 번호에 답한다.`,
+      output_config: {effort:'medium', format:{type:'json_schema', schema: WIN_SCHEMA}},
+      messages: [{role:'user', content: todo.map((w, i) => `${i}. ${[w.producer, w.name, w.vintage, w.type, w.region, w.country, w.grapes].filter(Boolean).join(', ')}`).join('\n')}],
+    });
+    const got = JSON.parse(textOf(data)).wines || [];
+    for (let i = 0; i < todo.length; i++){
+      const cur = wines.find(x => x.id === todo[i].id);
+      if (!cur || !noWindow(cur)) continue;                 // 그 사이 지워졌거나 직접 적었으면 건드리지 않는다
+      const r = got.find(x => Number(x.i) === i) || {};
+      const f = yr(r.drink_from), t = yr(r.drink_to);
+      const next = {...cur, drinkTried: true};              // 못 채운 와인을 열 때마다 다시 묻지 않게 표시
+      if (f != null || t != null) Object.assign(next, {drinkFrom: f, drinkTo: t, drinkEst: true, updatedAt: Date.now()});
+      await store.put(next);
+    }
+    wines = await store.all(); refresh();
+    if (view() === 'detail' && detailId && !$('overlay').classList.contains('on')) openDetail(detailId, true);
+  }catch(e){ winBusy = false; return; }   // 다음에 저장하거나 앱을 열 때 다시 시도한다
+  winBusy = false;
+  fillWindows();   // 채우는 동안 새로 저장된 와인이 있으면 이어서 채운다(없으면 바로 끝남)
+}
+
 /* ───────── 여러 병 확인 ───────── */
 function batchStatus(){
   if (batchBusy()){ setStatus('b-status', `사진 ${batch.total}장 중 ${batch.done}장 읽는 중`, false, true); return; }
@@ -705,6 +745,7 @@ async function batchSave(){
   }
   wines = await store.all(); batch = null;
   refresh(); setStatus('home-status'); show('home');
+  fillWindows();
 }
 
 /* ───────── 인터넷에서 찾기 (누를 때만) ───────── */
@@ -926,6 +967,7 @@ async function importBackup(file){
     for (const w of list) await store.put({...w, qty: Math.max(0, Math.round(Number(w.qty)||0)), photo: safePhoto(w.photo)});
     wines = await store.all(); refresh();
     setStatus('status-backup', `기록 ${list.length}개를 불러왔습니다.`);
+    fillWindows();
   }catch(e){ setStatus('status-backup', e instanceof SyntaxError ? '파일을 읽을 수 없습니다. 백업 파일이 맞는지 확인해 주세요.' : e.message, true); }
 }
 
@@ -998,6 +1040,7 @@ function wire(){
   try{ wines = await store.all(); }
   catch(e){ $('home-body').innerHTML = '<p class="empty">이 브라우저에서는 기록을 저장할 수 없습니다. 사생활 보호 모드를 끄고 다시 열어 주세요.</p>'; return; }
   renderHome();
+  fillWindows();   // 예전에 넣은 와인 중 마실 시기가 빈 것도 채운다
 })();
 </script>
 </body>
